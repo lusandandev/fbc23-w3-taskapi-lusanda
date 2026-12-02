@@ -109,15 +109,6 @@ The project defines **today as the UTC calendar date**. Offset-aware timestamps 
 - `/tasks/overdue` returns only the signed-in user's tasks, ordered oldest due date first.
 - `/tasks/summary` returns `todo`, `in_progress`, `done`, `overdue`, and `total` counts for the signed-in user. A user with no tasks receives zeros; the three status counts add up to total.
 
-### Existing business rules retained
-
-- **Title:** Required and must contain 1-100 characters.
-- **Status:** Must be `todo`, `in_progress`, or `done` (defaults to `todo`).
-- **Ownership:** Tasks are scoped to the authenticated user. Attempting to access another user's task returns `404`.
-- **State transitions:** A task marked `done` cannot be moved back to `todo` (`409`).
-- **Error handling:** Invalid request data returns `400`; missing or invalid authentication returns `401`; unexpected server errors return a safe generic response while details are logged on the server.
-
----
 
 ## Tests and Coverage
 
@@ -125,8 +116,6 @@ The suite has two layers, as required by Week 4.2:
 
 1. **Unit/service tests** use an in-memory fake repository and a fixed/injected date provider. They need no database or network.
 2. **API tests** use FastAPI `TestClient` against the separate PostgreSQL test database. They exercise routing, request validation, authentication, HTTP status codes, persistence, ownership, and data access together. Without `TEST_DATABASE_URL`, pytest intentionally skips these API tests; a run that skips them is not the full submission test.
-
-The test plan is in `docs/week-4.2-test-plan.md`. It maps S-1 to S-10 and the additional scenarios to the behaviours they prove.
 
 ### Run unit/service tests
 
@@ -150,29 +139,6 @@ On a fresh `docker compose up --build`, the same test command is run automatical
 
 ---
 
-## Break-it-on-purpose evidence
-
-The walkthrough requires two controlled regressions. Use the exact tests and steps below, capture the failing output, and restore the code immediately afterwards. Do not commit a deliberately broken implementation.
-
-| Example | Temporary change | Test that failed | Observed result |
-|---|---|---|---|
-| 1 | In `TaskService._validate_due_date`, change `< self.today_provider()` to `<= self.today_provider()`. | `test_create_task_accepts_due_date_today` | **Confirmed:** 1 failed with `InvalidDueDateError`; after restoring `<`, the test passed. This catches an off-by-one date boundary. |
-| 2 | Temporarily remove the completed-task-to-todo guard in `TaskService.update_task`. | `test_done_task_cannot_move_back_to_todo` | **Confirmed:** 1 failed with `DID NOT RAISE InvalidStatusTransitionError`; after restoring the guard, the test passed. This catches an invalid status transition. |
-
-Both demonstrations were run in the preparation environment, and the original code was restored and the targeted tests passed after each change. The full command/results are recorded in `docs/week4.2-break-it-evidence.md`.
-
----
-
-## Seed Demonstration Data
-
-Set `SEED_USER1_PASSWORD` and `SEED_USER2_PASSWORD` in `.env` to local passwords of at least eight characters, then run:
-```bash
-docker compose exec api python -m scripts.seed
-```
-
-The script creates two users and three tasks. It hashes passwords before storing them and skips records that already exist, so it is safe to run repeatedly.
-
----
 
 ## Architecture
 
@@ -199,9 +165,3 @@ route -> controller -> service -> repository -> PostgreSQL
 FastAPI's `Depends` resolves the request dependency graph. Task routes depend on `get_task_controller`; that provider receives a request-scoped database session from `get_db`, creates a repository, passes it to the service, and returns the controller. The test suite overrides the database dependency to connect to the isolated PostgreSQL test database and injects a fixed date provider for deterministic API date tests.
 
 ---
-
-## Learning Records
-
-- Express-to-FastAPI mapping: `docs/express-fastapi-mapping.md`
-- AI usage log: `docs/ai-log.md`
-- Decision records: `docs/decisions/`
