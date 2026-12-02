@@ -1,4 +1,4 @@
-"""Define validated task request and response models, including partial-update rules."""
+"""Define validated task request and response models, including pagination metadata."""
 
 from datetime import datetime
 from typing import Literal
@@ -10,6 +10,7 @@ TaskStatus = Literal["todo", "in_progress", "done"]
 
 class TaskCreate(BaseModel):
     """Validate the fields accepted when a task is created."""
+
     title: str = Field(min_length=1, max_length=100)
     description: str | None = None
     due_date: datetime | None = None
@@ -20,6 +21,7 @@ class TaskUpdate(BaseModel):
     # None is allowed as the default so fields may be omitted from a PATCH.
     # title and status themselves cannot explicitly be set to null.
     """Validate optional fields for a partial task update while rejecting null required fields."""
+
     title: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = None
     due_date: datetime | None = None
@@ -37,6 +39,7 @@ class TaskUpdate(BaseModel):
 
 class TaskResponse(BaseModel):
     """Define the task fields returned by the API, including its owner ID."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -45,3 +48,20 @@ class TaskResponse(BaseModel):
     due_date: datetime | None
     status: TaskStatus
     user_id: int
+
+
+class TaskPageResponse(BaseModel):
+    """Return a task page and the total matching task count."""
+
+    tasks: list[TaskResponse]
+    total: int
+
+
+class TaskSummaryResponse(BaseModel):
+    """Return per-status counts, overdue count, and total task count."""
+
+    todo: int
+    in_progress: int
+    done: int
+    overdue: int
+    total: int

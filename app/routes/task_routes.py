@@ -1,4 +1,4 @@
-"""Expose authenticated task CRUD endpoints and assemble their controller dependencies."""
+"""Expose authenticated task endpoints and assemble their controller dependencies."""
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
@@ -7,7 +7,13 @@ from app.controllers.task_controller import TaskController
 from app.db.session import get_db
 from app.infrastructure.auth import get_current_user_id
 from app.repositories.task_repository import TaskRepository
-from app.schemas.task import TaskCreate, TaskResponse, TaskUpdate
+from app.schemas.task import (
+    TaskCreate,
+    TaskPageResponse,
+    TaskResponse,
+    TaskSummaryResponse,
+    TaskUpdate,
+)
 from app.services.task_service import TaskService
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -30,14 +36,36 @@ def create_task(
     return controller.create_task(user_id=user_id, payload=payload, response=response)
 
 
-@router.get("", response_model=list[TaskResponse])
+@router.get("", response_model=TaskPageResponse)
 def list_tasks(
     task_status: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=10, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
     user_id: int = Depends(get_current_user_id),
     controller: TaskController = Depends(get_task_controller),
 ):
-    """List the authenticated user's tasks, optionally filtered by status."""
-    return controller.list_tasks(user_id=user_id, status_filter=task_status)
+    """Return a page of the authenticated user's tasks, optionally filtered by status."""
+    return controller.list_tasks(
+        user_id=user_id, status_filter=task_status, limit=limit, offset=offset
+    )
+
+
+@router.get("/overdue", response_model=list[TaskResponse])
+def list_overdue_tasks(
+    user_id: int = Depends(get_current_user_id),
+    controller: TaskController = Depends(get_task_controller),
+):
+    """List the authenticated user's overdue unfinished tasks, most overdue first."""
+    return controller.list_overdue_tasks(user_id=user_id)
+
+
+@router.get("/summary", response_model=TaskSummaryResponse)
+def task_summary(
+    user_id: int = Depends(get_current_user_id),
+    controller: TaskController = Depends(get_task_controller),
+):
+    """Return the authenticated user's task-status, overdue, and total counts."""
+    return controller.task_summary(user_id=user_id)
 
 
 @router.get("/{task_id}", response_model=TaskResponse)
