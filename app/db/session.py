@@ -1,4 +1,4 @@
-"""Lazily-created PostgreSQL engine and request-scoped SQLAlchemy sessions."""
+"""Created PostgreSQL engine and request-scoped SQLAlchemy sessions."""
 
 from collections.abc import Generator
 from functools import lru_cache
