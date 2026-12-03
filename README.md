@@ -1,12 +1,12 @@
 # Task Tracker API
 
-A REST API for task tracking with user accounts. Built with **Python 3.12**, **FastAPI**, **PostgreSQL 17**, **SQLAlchemy**, **Alembic**, and **Docker Compose**.
+A REST API for tracking tasks with user accounts. Built with **Python 3.12**, **FastAPI**, **PostgreSQL 17**, **SQLAlchemy**, **Alembic**, and **Docker Compose**.
 
-## Run from a Fresh Clone
+## Getting Started
 
-Docker with Docker Compose is the only software required on the host. Application and test dependencies are stored in `wheelhouse/`; the Python image build installs them offline without contacting PyPI.
+You only need Docker and Docker Compose installed on your machine. All Python dependencies are saved locally in `wheelhouse/`, so Docker builds the app offline without needing to download packages from PyPI.
 
-### 1. Configure the environment
+### 1. Set up your environment
 
 **Linux / macOS / Codespaces:**
 ```bash
@@ -18,77 +18,79 @@ cp .env.example .env
 Copy-Item .env.example .env
 ```
 
-Keep `.env` local and replace the example database password, JWT secret, and optional seed passwords. The `POSTGRES_TEST_DB` value identifies a separate database used only by API tests; do not set it to the same value as `POSTGRES_DB`.
+Keep `.env` out of Git and swap out the example database password, JWT secret, and optional seed passwords for your own. Make sure `POSTGRES_TEST_DB` has a different name from `POSTGRES_DB` so your tests don't wipe out your main database.
 
-### 2. Build, test, and start the application
+### 2. Build, test, and run the app
 
 ```bash
 docker compose up --build -d
 ```
 
-The Docker build runs the fast unit/service tests before producing the API image. Compose then starts PostgreSQL, waits for it to become healthy, runs the complete test suite against the separate PostgreSQL test database, and starts the API only when tests pass and application line coverage is at least 80%.
+Here is what happens when you run this:
+1. Docker builds the image and runs the fast unit tests first.
+2. Compose starts PostgreSQL and waits for it to be ready.
+3. It runs the full test suite against your separate test database.
+4. Once all tests pass and code coverage hits at least 80%, the API starts up, runs `alembic upgrade head`, and launches Uvicorn.
 
-Check the results:
+To check on your containers and logs:
 ```bash
 docker compose ps
 docker compose logs test
 docker compose logs --tail=100 api
 ```
 
-The API container waits for PostgreSQL, runs `alembic upgrade head`, and starts Uvicorn.
+> **Upgrading from an older Week 3 volume?** PostgreSQL only creates the test database the very first time a volume is created. If you have an existing volume, start the database first (`docker compose up -d db`), create the test database manually (`docker compose exec db createdb -U taskuser taskdb_test`, adjusting names to match your `.env`), and then run `docker compose up --build -d`. You can also run `docker compose down -v` for a clean slate, though that will wipe your existing dev data.
 
-> **Existing Docker volume:** PostgreSQL's init script creates the test database only when the data volume is first initialised. When upgrading an older Week 3 volume, start the database first with `docker compose up -d db`, then create the test database once with `docker compose exec db createdb -U taskuser taskdb_test`, replacing the user/database names with the values in `.env`. Then run `docker compose up --build -d` again. Alternatively, `docker compose down -v` recreates the volume but permanently deletes its stored development data.
+### 3. Open the app
 
-### 3. Access the running services
+- **API Base URL:** `http://localhost:8000` (note: `/` itself does not have a route)
+- **Interactive Docs (Swagger UI):** `http://localhost:8000/docs`
+- **Health Check:** `http://localhost:8000/health`
 
-- **API Base URL:** `http://localhost:8000` (the root path itself is not an endpoint)
-- **Swagger UI:** `http://localhost:8000/docs`
-- **Database Health:** `http://localhost:8000/health`
+> **Note for Apple Silicon / ARM users:** The API container is pinned to `linux/amd64` to match the pre-downloaded wheels in `wheelhouse/`. Docker will handle this automatically via emulation.
 
-> **Note for ARM Hosts:** The API service is pinned to `linux/amd64` because the committed wheelhouse contains CPython 3.12 Linux x86-64 runtime wheels. On ARM hosts, Docker may use emulation.
+### Stopping and Resetting
 
-### Managing Services
-
-Stop services without deleting database data:
+Stop the containers while keeping your database data:
 ```bash
 docker compose down
 ```
 
-Reset the database and delete its persistent volume (destructive):
+Stop everything and wipe the database completely:
 ```bash
 docker compose down -v
 ```
 
-If you change `POSTGRES_PASSWORD` after the volume has been initialised, the existing database still has its original password. Reset the volume or update the database password before restarting.
+*(Note: If you change `POSTGRES_PASSWORD` in `.env` after creating the database, the old password stays saved inside the volume. You'll need to wipe the volume or update the password inside Postgres before restarting.)*
 
 ---
 
 ## API Endpoints
 
-| Method | Path | Purpose | Success Status |
+| Method | Path | What it does | Success Status |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/auth/register` | Register a user | `201` |
-| `POST` | `/auth/login` | Sign in and receive a token | `200` |
-| `GET` | `/health` | Check database connectivity | `200` / `503` |
-| `POST` | `/tasks` | Create a task | `201` + `Location` |
-| `GET` | `/tasks` | List a page; optional `status`, `limit`, and `offset` | `200` |
-| `GET` | `/tasks/overdue` | List the signed-in user's overdue unfinished tasks | `200` |
-| `GET` | `/tasks/summary` | Return the signed-in user's status, overdue, and total counts | `200` |
-| `GET` | `/tasks/{task_id}` | Get one owned task | `200` |
-| `PATCH` | `/tasks/{task_id}` | Partially update an owned task | `200` |
-| `DELETE` | `/tasks/{task_id}` | Delete an owned task | `204` |
+| `POST` | `/auth/register` | Create a new user account | `201` |
+| `POST` | `/auth/login` | Log in and get a JWT token | `200` |
+| `GET` | `/health` | Check if the database is reachable | `200` / `503` |
+| `POST` | `/tasks` | Create a new task | `201` + `Location` |
+| `GET` | `/tasks` | Get a paginated list of your tasks (supports `status`, `limit`, `offset`) | `200` |
+| `GET` | `/tasks/overdue` | List your unfinished overdue tasks | `200` |
+| `GET` | `/tasks/summary` | Get counts of your tasks by status, overdue, and total | `200` |
+| `GET` | `/tasks/{task_id}` | View one of your tasks | `200` |
+| `PATCH` | `/tasks/{task_id}` | Update part of one of your tasks | `200` |
+| `DELETE` | `/tasks/{task_id}` | Delete one of your tasks | `204` |
 
-Every task endpoint requires `Authorization: Bearer <token>` obtained from `/auth/login`.
+All `/tasks` endpoints require an `Authorization: Bearer <token>` header from `/auth/login`.
 
 ### Pagination
 
-`GET /tasks` accepts:
+`GET /tasks` supports a few query parameters:
 
-- `limit`: defaults to `10`; valid range is `1` to `50`.
-- `offset`: defaults to `0`; must be zero or greater.
-- `status`: optional `todo`, `in_progress`, or `done` filter.
+- `limit`: defaults to `10` (must be between `1` and `50`).
+- `offset`: defaults to `0` (cannot be negative).
+- `status`: optional filter (`todo`, `in_progress`, or `done`).
 
-The response shape is:
+It returns data in this format:
 ```json
 {
   "tasks": [],
@@ -96,72 +98,71 @@ The response shape is:
 }
 ```
 
-`total` is counted after applying the status filter and before applying the page limit/offset. Results retain the Week 3 soonest-due-date-first order, with tasks without due dates last. Invalid pagination values return HTTP 400.
+`total` reflects all tasks matching your status filter before pagination is applied. Tasks are sorted by soonest due date first, with tasks that have no due date at the bottom. Passing invalid pagination numbers returns an HTTP `400`.
 
 ### Due-date rules
 
-The project defines **today as the UTC calendar date**. Offset-aware timestamps are converted to UTC before comparison and storage; naive timestamps are treated as UTC. A due date earlier than today is rejected with HTTP 400 when a task is created or its due date is changed. A task already overdue may still have its title, description, or status updated when its due date is unchanged. The date provider is injected into `TaskService`, so unit tests can use a fixed date.
+- **"Today" means the current calendar date in UTC.**
+- Timestamps with a timezone offset are converted to UTC; timestamps without one are assumed to be UTC.
+- You cannot create a task with a due date in the past, or move an existing due date to a past date (returns HTTP `400`).
+- If a task is already overdue, you can still edit its title, description, or status as long as you leave its due date alone.
+- `TaskService` takes a date provider function so unit tests can easily simulate different dates.
 
 ### Overdue and summary rules
 
-- A task is overdue when it has a due date before today's UTC date and its status is not `done`.
-- Tasks without a due date are excluded.
-- `/tasks/overdue` returns only the signed-in user's tasks, ordered oldest due date first.
-- `/tasks/summary` returns `todo`, `in_progress`, `done`, `overdue`, and `total` counts for the signed-in user. A user with no tasks receives zeros; the three status counts add up to total.
+- A task is **overdue** if its due date is before today's UTC date and its status isn't `done`. Tasks without due dates are never overdue.
+- `/tasks/overdue` only shows your own tasks, sorted with the oldest due dates first.
+- `/tasks/summary` gives you counts for `todo`, `in_progress`, `done`, `overdue`, and `total` (where `todo + in_progress + done = total`). If you have no tasks yet, everything returns `0`.
 
+---
 
-## Tests and Coverage
+## Testing & Coverage
 
-The suite has two layers, as required by Week 4.2:
+The test suite is split into two layers:
 
-1. **Unit/service tests** use an in-memory fake repository and a fixed/injected date provider. They need no database or network.
-2. **API tests** use FastAPI `TestClient` against the separate PostgreSQL test database. They exercise routing, request validation, authentication, HTTP status codes, persistence, ownership, and data access together. Without `TEST_DATABASE_URL`, pytest intentionally skips these API tests; a run that skips them is not the full submission test.
+1. **Unit & service tests:** Fast tests that use an in-memory fake repository and a fixed date. No database required.
+2. **API tests:** Integration tests using FastAPI's `TestClient` against the separate PostgreSQL test database to verify routing, auth, validation, ownership, and database writes end-to-end. *(If `TEST_DATABASE_URL` isn't set, pytest skips these automatically).*
 
-### Run unit/service tests
+### Run only the fast unit tests
 
-Inside the test image or a Python environment with the pinned dependencies installed:
 ```bash
 pytest -q -m "not api"
 ```
 
-### Run the full PostgreSQL test and coverage gate
+### Run the full test suite with coverage
 
-The Compose test service gets `TEST_DATABASE_URL` from the environment and refuses to use the development database. Run the complete suite with:
 ```bash
 docker compose run --rm test pytest -q --cov=app --cov-report=term-missing --cov-fail-under=80
 ```
 
-On a fresh `docker compose up --build`, the same test command is run automatically before the API service is allowed to start. A failing test or coverage below 80% prevents the API service from starting.
+Running `docker compose up --build` executes this exact command automatically. If any test fails or coverage drops below 80%, the API won't start.
 
-### Coverage scope
+### How coverage is measured
 
-`.coveragerc` measures application modules under `app/`. Test files are outside that source tree; Alembic migrations are outside it; generated Python bytecode is not measured. The report lists missing application lines so the walkthrough can explain at least one uncovered area. The 80% figure is a minimum, not a substitute for meaningful assertions.
+`.coveragerc` tracks code inside `app/` and ignores tests, Alembic migrations, and Python bytecode. The terminal report highlights any uncovered lines so they are easy to inspect and explain during code reviews.
 
 ---
 
+## Project Structure
 
-## Architecture
-
-### Request flow
+### How a request flows
 ```text
 route -> controller -> service -> repository -> PostgreSQL
 ```
 
-### Directory structure
+### Folders & files
 
-- `app/main.py`: creates the FastAPI application, registers routers, middleware, and exception handlers.
-- `app/routes`: HTTP routes, request dependencies, and authentication requirements.
-- `app/controllers`: translates service/domain outcomes into HTTP responses.
-- `app/services`: business rules; contains no SQL statements.
-- `app/repositories`: SQLAlchemy queries and persistence logic.
-- `app/schemas`: Pydantic request validation and response models.
-- `app/infrastructure`: password hashing and JWT helpers.
-- `app/db`: database engine and request-scoped SQLAlchemy sessions.
-- `alembic/`: versioned database schema migrations.
-- `tests/`: fake-repository unit tests and PostgreSQL-backed API tests.
+- `app/main.py`: Sets up the FastAPI app, routers, middleware, and error handlers.
+- `app/routes`: Defines HTTP endpoints, auth checks, and request dependencies.
+- `app/controllers`: Turns service results into HTTP responses.
+- `app/services`: Holds the core business logic (no raw SQL here).
+- `app/repositories`: Handles SQLAlchemy database queries.
+- `app/schemas`: Pydantic models for validating requests and shaping responses.
+- `app/infrastructure`: Password hashing and JWT token helpers.
+- `app/db`: Database connection setup and session management.
+- `alembic/`: Database migration scripts.
+- `tests/`: Unit tests (fake repo) and API tests (PostgreSQL).
 
-### Dependency injection
+### How dependencies work
 
-FastAPI's `Depends` resolves the request dependency graph. Task routes depend on `get_task_controller`; that provider receives a request-scoped database session from `get_db`, creates a repository, passes it to the service, and returns the controller. The test suite overrides the database dependency to connect to the isolated PostgreSQL test database and injects a fixed date provider for deterministic API date tests.
-
----
+FastAPI's `Depends` ties everything together per request. Routes ask for `get_task_controller`, which grabs a database session from `get_db`, builds a repository, hands it to the service, and returns the controller. During tests, we override these dependencies to point to the test database and inject a fixed clock.
