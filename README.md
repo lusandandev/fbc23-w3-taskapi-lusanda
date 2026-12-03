@@ -161,6 +161,10 @@ route -> controller -> service -> repository -> PostgreSQL
 - `alembic/`: Database migration scripts.
 - `tests/`: Unit tests (fake repo) and API tests (PostgreSQL).
 
+### How dependencies work
+
+FastAPI's `Depends` ties everything together per request. Routes ask for `get_task_controller`, which grabs a database session from `get_db`, builds a repository, hands it to the service, and returns the controller. During tests, we override these dependencies to point to the test database and inject a fixed clock.
+
 ## Break-It-on-Purpose Evidence
 
 Two deliberate code changes were introduced to verify that the test suite detects regressions. In both demonstrations, the relevant test failed when the code was broken. The original implementation was then restored and the test was run again.
@@ -259,7 +263,3 @@ assert response.json() == []
 Both demonstrations confirmed that the tests detect the intended regressions.
 
 After each demonstration, the original code was restored and the relevant tests passed again. No intentional bugs were retained in the final implementation.
-
-### How dependencies work
-
-FastAPI's `Depends` ties everything together per request. Routes ask for `get_task_controller`, which grabs a database session from `get_db`, builds a repository, hands it to the service, and returns the controller. During tests, we override these dependencies to point to the test database and inject a fixed clock.
