@@ -61,8 +61,6 @@ Stop everything and wipe the database completely:
 docker compose down -v
 ```
 
-*(Note: If you change `POSTGRES_PASSWORD` in `.env` after creating the database, the old password stays saved inside the volume. You'll need to wipe the volume or update the password inside Postgres before restarting.)*
-
 ---
 
 ## API Endpoints
@@ -162,6 +160,105 @@ route -> controller -> service -> repository -> PostgreSQL
 - `app/db`: Database connection setup and session management.
 - `alembic/`: Database migration scripts.
 - `tests/`: Unit tests (fake repo) and API tests (PostgreSQL).
+
+## Break-It-on-Purpose Evidence
+
+Two deliberate code changes were introduced to verify that the test suite detects regressions. In both demonstrations, the relevant test failed when the code was broken. The original implementation was then restored and the test was run again.
+
+### Demonstration 1: Due-date validation
+
+**Requirement:** NR-2 – Due dates cannot be in the past.
+
+**File changed:** `app/services/task_service.py`
+
+**Temporary change:** Changed the due-date comparison from `<` to `<=` in `_validate_due_date`.
+
+This incorrectly rejected tasks due today.
+
+**Test executed:**
+
+```text
+tests/test_task_service.py::test_create_task_accepts_due_date_today
+```
+
+**Failure observed:**
+
+```text
+FAILED tests/test_task_service.py::test_create_task_accepts_due_date_today
+
+1 failed, 28 passed, 23 deselected
+```
+
+The test raised `InvalidDueDateError` because a task due today was incorrectly rejected.
+
+The Docker build also failed at the unit-test stage:
+
+```text
+RUN pytest -q -m "not api"
+```
+
+**Restoration:** Changed `<=` back to `<` and ran:
+
+```bash
+docker compose build test
+```
+
+The Docker test image built successfully after the original implementation was restored.
+
+**What I learned:** The due-date boundary test detects an incorrect comparison that would prevent users from creating tasks due today. The Docker build also prevents the application image from being built successfully when the unit tests fail.
+
+### Demonstration 2: Overdue-task boundary
+
+**Requirement:** NR-3 – Overdue tasks must have a due date before today.
+
+**File changed:** `app/repositories/task_repository.py`
+
+**Temporary change:** Changed the repository comparison from `<` to `<=` in `list_overdue_by_user`.
+
+This incorrectly included tasks due today in the overdue results.
+
+**Test executed:**
+
+```text
+tests/api/test_task_api.py::test_extra_task_due_today_is_not_overdue
+```
+
+**Failure observed:**
+
+```text
+FAILED tests/api/test_task_api.py::test_extra_task_due_today_is_not_overdue
+
+1 failed, 1 warning
+```
+
+The API returned a task due today:
+
+```text
+due_date: 2026-12-02T00:00:00Z
+status: todo
+```
+
+The test expected an empty list:
+
+```python
+assert response.json() == []
+```
+
+**Restoration:** Changed `<=` back to `<` and reran the same PostgreSQL-backed API test.
+
+**Restored result:**
+
+```text
+1 passed, 1 warning in 0.37s
+```
+
+**What I learned:** The API test verifies that the repository query correctly excludes tasks due today. It also demonstrates that the PostgreSQL-backed API tests detect incorrect date-boundary behaviour, not just service-layer errors.
+
+### Overall result
+
+Both demonstrations confirmed that the tests detect the intended regressions.
+
+After each demonstration, the original code was restored and the relevant tests passed again. No intentional bugs were retained in the final implementation.
 
 ### How dependencies work
 
